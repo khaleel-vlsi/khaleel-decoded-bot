@@ -1,0 +1,50 @@
+name: Khaleel Decoded Global Auto Publisher
+on:
+  schedule:
+    # 1 DAILY PEAK US EXPLAINER LONG VIDEO (5.5 Mins)
+    - cron: '0 17 * * *'   # 10:30 PM IST = 12:00 PM EST (US Midday Peak)
+    # 5 DAILY GLOBAL VIRAL FACTS & HIDDEN SYSTEMS SHORTS
+    - cron: '0 13 * * *'   # 6:30 PM IST  = 8:00 AM EST (US Morning Coffee)
+    - cron: '30 15 * * *'  # 9:00 PM IST  = 10:30 AM EST (US Mid-Morning)
+    - cron: '0 20 * * *'   # 1:30 AM IST  = 3:00 PM EST (US Afternoon)
+    - cron: '0 23 * * *'   # 4:30 AM IST  = 6:00 PM EST (US Evening Rush)
+    - cron: '0 2 * * *'    # 7:30 AM IST  = 9:00 PM EST (US Prime Time)
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Test mode (short or long)'
+        required: true
+        default: 'short'
+        type: choice
+        options:
+          - short
+          - long
+
+jobs:
+  build-and-upload:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install dependencies
+        run: pip install google-genai edge-tts gTTS requests google-api-python-client google-auth-oauthlib pillow scipy moviepy==1.0.3
+      - name: Run Khaleel Decoded Bot
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          YOUTUBE_TOKEN: ${{ secrets.YOUTUBE_TOKEN }}
+          VIDEO_MODE: ${{ github.event.inputs.mode || (github.event.schedule == '0 17 * * *' && 'long' || 'short') }}
+        run: |
+          python bot.py
+          python render.py
+          python upload.py
+      - name: Save Topic History
+        run: |
+          git config user.name "YT Bot"
+          git config user.email "bot@://github.com"
+          git add history.txt
+          git commit -m "Update Khaleel Decoded topic history" || exit 0
+          git pull --rebase
+          git push
