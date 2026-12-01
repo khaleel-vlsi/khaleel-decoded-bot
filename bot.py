@@ -39,7 +39,7 @@ Return ONLY valid JSON with these exact keys:
 - "thumb_text": punchy 3 to 4 word thumbnail hook in ALL CAPS (e.g. "THE AIRPORT TRAP")
 - "description": gripping YouTube description with facts, money & hidden systems hashtags
 - "tags": list of 10 global facts, hidden systems, psychology of money & explainer SEO tags
-- "video_keywords": list of 14 dynamic, cinematic 2-word Pixabay video queries (e.g. "airport terminal", "stock market", "gold vault", "cargo ship", "supermarket aisle", "luxury watch", "space galaxy", "microscope science", "city traffic", "money cash", "brain neurons", "factory robot", "clock gears", "skyscraper night")
+- "video_keywords": list of 8 simple single-word or 2-word Pixabay video queries (e.g. "airport", "money", "space", "city", "technology", "ocean", "clock", "business")
 - "script": spoken US English script following all anti-swipe rules above."""
 
 pkg = None
@@ -116,15 +116,19 @@ generate_explainer_bgm(target_duration)
 
 total_vid_time, clip_count = 0.0, 0
 vid_api = "/".join(["https:/", "pixabay.com", "api", "videos"]) + "/"
-keywords = pkg.get("video_keywords", []) + ["stock market", "airport terminal", "space galaxy", "clock gears", "city traffic", "gold vault"]
+keywords = pkg.get("video_keywords", []) + ["technology", "city", "space", "money", "abstract", "ocean"]
 cut_limit = 2.2 if is_short else 5.5
 
 for kw in keywords:
     if total_vid_time >= target_duration + 6.0:
         break
     try:
-        res = requests.get(vid_api, params=dict(key=PIXABAY_API_KEY, q=kw, per_page=4), timeout=15).json()
-        for v in res.get("hits", []):
+        time.sleep(0.5)
+        r = requests.get(vid_api, params=dict(key=PIXABAY_API_KEY, q=kw, per_page=6), timeout=15)
+        if r.status_code != 200:
+            print(f"Pixabay status {r.status_code} for {kw}", flush=True)
+            continue
+        for v in r.json().get("hits", []):
             if total_vid_time >= target_duration + 6.0:
                 break
             vids = v.get("videos", {})
@@ -136,6 +140,7 @@ for kw in keywords:
                 f.write(requests.get(v_url, timeout=20).content)
             total_vid_time += min(float(v.get("duration", 3.0)), cut_limit)
             clip_count += 1
-    except Exception:
+    except Exception as e:
+        print("Clip fetch note:", e, flush=True)
         continue
 print(f"2. Downloaded {clip_count} rapid-cut explainer clips!", flush=True)
