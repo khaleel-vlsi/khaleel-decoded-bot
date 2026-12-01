@@ -1,4 +1,4 @@
-import os, time, json, asyncio, requests, edge_tts
+import os, time, json, random, asyncio, requests, edge_tts
 from gtts import gTTS
 import numpy as np
 from scipy.io.wavfile import write as write_wav
@@ -6,7 +6,7 @@ from google import genai
 from moviepy.editor import AudioFileClip
 
 GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
-PIXABAY_API_KEY = os.environ["PIXABAY_API_KEY"]
+PIXABAY_API_KEY = os.environ.get("PIXABAY_API_KEY", "")
 MODE = os.environ.get("VIDEO_MODE", "short")
 
 is_short = (MODE == "short")
@@ -39,7 +39,7 @@ Return ONLY valid JSON with these exact keys:
 - "thumb_text": punchy 3 to 4 word thumbnail hook in ALL CAPS (e.g. "THE AIRPORT TRAP")
 - "description": gripping YouTube description with facts, money & hidden systems hashtags
 - "tags": list of 10 global facts, hidden systems, psychology of money & explainer SEO tags
-- "video_keywords": list of 8 simple single-word or 2-word Pixabay video queries (e.g. "airport", "money", "space", "city", "technology", "ocean", "clock", "business")
+- "video_keywords": list of 8 simple single-word video queries (e.g. "airport", "money", "space", "city", "technology", "ocean", "earth", "science")
 - "script": spoken US English script following all anti-swipe rules above."""
 
 pkg = None
@@ -114,33 +114,58 @@ def generate_explainer_bgm(duration_sec, filename="bgm_ready.wav"):
 
 generate_explainer_bgm(target_duration)
 
-total_vid_time, clip_count = 0.0, 0
-vid_api = "/".join(["https:/", "pixabay.com", "api", "videos"]) + "/"
-keywords = pkg.get("video_keywords", []) + ["technology", "city", "space", "money", "abstract", "ocean"]
-cut_limit = 2.2 if is_short else 5.5
+# Primary Source: Wikimedia Commons Unlimited Free HD Videos (Zero Rate Limits!)
+clip_count = 0
+headers = {"User-Agent": "KhaleelDecodedBot/1.0 (https://youtube.com)"}
+wiki_api = "/".join(["https:/", "commons.wikimedia.org", "w", "api.php"])
+keywords = pkg.get("video_keywords", []) + ["earth space", "city timelapse", "ocean waves", "airport", "technology", "factory"]
+random.shuffle(keywords)
 
 for kw in keywords:
-    if total_vid_time >= target_duration + 6.0:
+    if clip_count >= 16:
         break
     try:
-        time.sleep(0.5)
-        r = requests.get(vid_api, params=dict(key=PIXABAY_API_KEY, q=kw, per_page=6), timeout=15)
-        if r.status_code != 200:
-            print(f"Pixabay status {r.status_code} for {kw}", flush=True)
-            continue
-        for v in r.json().get("hits", []):
-            if total_vid_time >= target_duration + 6.0:
+        params = dict(action="query", generator="search", gsrsearch=f"filetype:video {kw}", gsrnamespace="6", gsrlimit="8", prop="videoinfo", viprop="url|size", format="json")
+        data = requests.get(wiki_api, params=params, headers=headers, timeout=15).json()
+        pages = list(data.get("query", {}).get("pages", {}).values())
+        random.shuffle(pages)
+        for p in pages:
+            if clip_count >= 16:
                 break
-            vids = v.get("videos", {})
-            v_url = vids.get("medium", {}).get("url") or vids.get("small", {}).get("url")
-            if not v_url:
-                continue
-            v_file = f"clip_{clip_count}.mp4"
-            with open(v_file, "wb") as f:
-                f.write(requests.get(v_url, timeout=20).content)
-            total_vid_time += min(float(v.get("duration", 3.0)), cut_limit)
-            clip_count += 1
-    except Exception as e:
-        print("Clip fetch note:", e, flush=True)
+            vinfo = next(iter(p.get("videoinfo", [])), {})
+            v_url = vinfo.get("url", "")
+            v_size = vinfo.get("size", 0)
+            if v_url.endswith((".mp4", ".webm")) and 150000 < v_size < 18000000:
+                v_file = f"clip_{clip_count}.mp4"
+                resp = requests.get(v_url, headers=headers, timeout=25)
+                if resp.status_code == 200 and len(resp.content) > 150000:
+                    with open(v_file, "wb") as f:
+                        f.write(resp.content)
+                    clip_count += 1
+                    print(f"Downloaded HD clip {clip_count} ({kw})", flush=True)
+    except Exception:
         continue
-print(f"2. Downloaded {clip_count} rapid-cut explainer clips!", flush=True)
+
+# Secondary Backup: Pixabay if fewer than 10 clips
+if clip_count < 10 and PIXABAY_API_KEY:
+    vid_api = "/".join(["https:/", "pixabay.com", "api", "videos"]) + "/"
+    for kw in ["city", "space", "technology", "ocean"]:
+        if clip_count >= 14:
+            break
+        try:
+            r = requests.get(vid_api, params=dict(key=PIXABAY_API_KEY, q=kw, per_page=5), timeout=15)
+            if r.status_code == 200:
+                for v in r.json().get("hits", []):
+                    if clip_count >= 14:
+                        break
+                    vids = v.get("videos", {})
+                    v_url = vids.get("medium", {}).get("url") or vids.get("small", {}).get("url")
+                    if v_url:
+                        v_file = f"clip_{clip_count}.mp4"
+                        with open(v_file, "wb") as f:
+                            f.write(requests.get(v_url, timeout=20).content)
+                        clip_count += 1
+        except Exception:
+            continue
+
+print(f"2. Total HD motion clips ready: {clip_count}", flush=True)
