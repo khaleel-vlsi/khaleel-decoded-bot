@@ -24,12 +24,19 @@ clip_files = sorted(glob.glob("clip_*.mp4"), key=lambda x: int(re.search(r'(\d+)
 cut_limit = 2.2 if is_short else 5.5
 clips = []
 for vf in clip_files:
-    rc = VideoFileClip(vf).without_audio()
-    rc = rc.subclip(0, min(rc.duration, cut_limit))
-    rc = rc.resize(height=H).crop(x_center=rc.w / 2, width=W, height=H) if is_short else rc.resize((W, H))
-    clips.append(rc)
+    try:
+        rc = VideoFileClip(vf).without_audio()
+        rc = rc.subclip(0, min(rc.duration, cut_limit))
+        rc = rc.resize(height=H).crop(x_center=rc.w / 2, width=W, height=H) if is_short else rc.resize((W, H))
+        clips.append(rc)
+    except Exception:
+        continue
 
-base_video = concatenate_videoclips(clips, method="compose").subclip(0, target_duration)
+if clips:
+    base_video = concatenate_videoclips(clips, method="compose").subclip(0, target_duration)
+else:
+    Image.new("RGB", (W, H), (12, 22, 45)).save("fallback_bg.jpg")
+    base_video = ImageClip("fallback_bg.jpg").set_duration(target_duration)
 
 def fmt_srt(sec):
     h, m, s = int(sec // 3600), int((sec % 3600) // 60), int(sec % 60)
